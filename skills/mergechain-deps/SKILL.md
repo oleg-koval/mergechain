@@ -1,74 +1,143 @@
 ---
 name: mergechain-deps
-description: Declare and manage MergeChain PR merge-dependencies from the terminal. Use when the user wants to mark a pull request as blocked by / depending on another PR, set up a stacked-PR dependency, or when opening/pushing a PR that is based on another feature branch (auto-detect the prerequisite). Writes a marker into the PR body that is byte-compatible with the MergeChain browser extension, so deps set here show up in the extension and vice-versa. Triggers: "mark #X blocked by #Y", "set PR dependency", "this PR depends on", "stacked PR", "mergechain deps", or during a push / open-PR flow for a branch based on a non-default base.
+description: Declare and manage MergeChain PR merge-dependencies from the terminal or AI agent. Use when marking a PR blocked by another, setting up stacked-PR dependencies, or during push/open-PR flows for branches based on non-default bases (auto-detect prerequisite). Writes the exact hidden marker used by the MergeChain browser extension so terminal/AI changes appear in the UI and vice-versa. Triggers: "mark #X blocked by #Y", "this PR depends on", "stacked PR", "mergechain deps", "declare merge dep", "use mc-deps", or after creating a follow-up PR.
+license: MIT
+allowed-tools: Bash, Node
+compatibility: Codex, Claude Code, Cursor, GitHub Copilot, Grok, Windsurf, Kiro, and other Agent Skills compatible tools. Requires `gh` CLI (authenticated) + Node 18+.
+metadata:
+  author: Oleg Koval
+  tags:
+    - github
+    - pull-requests
+    - stacked-prs
+    - merge-deps
+    - pr-dependencies
+    - ai-agents
 ---
 
-# MergeChain dependencies (mc-deps)
+# MergeChain Dependencies (mc-deps)
 
-Manage PR merge dependencies by editing a hidden marker in the PR body via `gh`.
-The marker is identical to what the MergeChain extension writes, so the two stay
-in sync:
+Manage GitHub PR merge dependencies by editing a hidden marker in the PR body using the `gh` CLI. The marker format is byte-identical to the MergeChain browser extension, so changes made here are instantly visible in the UI (and the reverse).
 
 ```
 <!-- pr-merge-deps:{"v":1,"deps":[{"owner":"o","repo":"r","number":91}]} -->
 ```
 
-Helper: `skills/mergechain-deps/mc-deps.mjs` (Node 18+, uses `gh`; no npm deps).
+**Primary script:** `skills/mergechain-deps/mc-deps.mjs` (zero npm dependencies).
+
+## Overview
+
+When you (or an AI agent) are building stacked or interdependent features, declare that one PR must land before another. MergeChain then blocks the dependent PR's merge button (in the browser extension) until prerequisites are satisfied. This skill lets agents and terminal flows create, inspect, and clean those declarations reliably.
+
+Direct edges only here — transitive chains and cycle detection are handled by the extension/resolver when reading.
+
+## When to Use
+
+- User or agent says: "mark #143 blocked by #128", "this PR depends on #91", "setup stacked dependency", "declare merge deps".
+- Creating follow-up / stacked PRs: after opening a PR whose base is another feature branch, run `auto`.
+- In scripted or agent-driven flows (`/ship`, custom push, multi-PR sessions in Cursor/Claude/Copilot/Grok).
+- Cross-repo: "acme/db#42 blocks this".
+- Inspect current state or clean up markers.
+- Do **not** use for editing unrelated PR body text (this tool carefully preserves surrounding content).
 
 ## Prerequisites
-- `gh` is installed and authenticated (`gh auth status`).
-- The token/GitHub App has **Pull requests: read & write** on the repos involved.
 
-## On-demand use
+- `gh` installed and authenticated: `gh auth status`
+- Token (or GitHub App) has **Pull requests: read & write** on the involved repos.
+- Node 18+ (for the `.mjs` helper).
 
-Refs accept `123`, `#123`, `owner/repo#123`, or a full PR URL. Bare numbers
-resolve against the current repo (`gh repo view`).
+Refs accept: `123`, `#123`, `owner/repo#123`, or a full `https://github.com/.../pull/NNN` URL. Numbers resolve against current repo.
 
-```bash
-node skills/mergechain-deps/mc-deps.mjs show 143            # list #143's deps
-node skills/mergechain-deps/mc-deps.mjs add  143 128        # #143 is blocked by #128
-node skills/mergechain-deps/mc-deps.mjs add  143 acme/db#128  # cross-repo dependency
-node skills/mergechain-deps/mc-deps.mjs rm   143 128        # remove the dependency
-```
-
-`add` validates the dependency PR exists before writing (a typo won't persist),
-refuses self-dependencies, and dedupes. Removing all deps strips the marker so
-the body reads clean.
-
-Cycles and transitive chains: this tool sets **direct** edges only; MergeChain
-(and the resolver) handle transitivity and cycle detection at read time. If the
-user asks for a chain (A→B→C), add each direct edge (B add A; C add B).
-
-## Auto-detect during push / open-PR (stacked PRs)
-
-When a PR is based on another feature branch (not the default branch), the PR on
-that base branch is its prerequisite. After the PR exists, run:
+## Commands
 
 ```bash
-node skills/mergechain-deps/mc-deps.mjs auto <this-pr>
+# Show current deps
+node skills/mergechain-deps/mc-deps.mjs show 143
+
+# Add (declare blocked-by). Validates the dep PR exists.
+node skills/mergechain-deps/mc-deps.mjs add 143 128
+node skills/mergechain-deps/mc-deps.mjs add 143 acme/db#128
+
+# Remove one dep (removes marker entirely if last)
+node skills/mergechain-deps/mc-deps.mjs rm 143 128
+
+# Auto-detect for stacked PRs (run after PR exists)
+node skills/mergechain-deps/mc-deps.mjs auto 155
 ```
 
-`auto` reads the PR's base branch, finds the open PR whose **head** is that
-branch, and adds it as a dependency. If the PR targets the default branch, or no
-open PR owns the base branch, it does nothing and says so — safe to always run.
+`add` refuses self-deps, dedupes, and validates the target PR before writing. Removing the last dep strips the marker cleanly.
 
-### Hooking into a push / PR-creation flow
-Run `auto` as the final step **after** the PR is created (it needs the PR
-number and base branch to exist). In a push/ship flow:
-1. Push the branch and create the PR as usual.
-2. `node skills/mergechain-deps/mc-deps.mjs auto <new-pr-number>`
-3. Report what it inferred (it prints the inferred prerequisite, or that there
-   was none). Do not invent a dependency the tool didn't find.
+## Workflows
 
-This composes with the user's existing push helpers (e.g. `/push-pr`, `/ship`):
-call `auto` once the PR URL/number is known.
+### 1. On-demand (agent or human)
 
-## Reporting
-Always surface what changed: after `add`/`rm`/`auto`, the tool prints the PR's
-new dependency set. Relay that to the user rather than assuming success — and if
-`gh` errors (auth, 404, permissions), show the message; don't retry silently.
+```bash
+# Inside an agent turn or terminal
+node skills/mergechain-deps/mc-deps.mjs add 155 143
+# Output example:
+# added oleg-koval/mergechain#143 — 155 now blocked by [oleg-koval/mergechain#143]
+```
 
-## Notes
-- No backend, no state beyond the PR body — same guarantees as the extension.
-- The marker lives on its own trailing line; surrounding PR description text is
-  preserved verbatim (strip → re-append on every edit).
+### 2. Auto for stacked PRs (most common for multi-PR agents)
+
+After you (or the agent) push a branch and open a PR:
+
+```bash
+# The script infers the prerequisite from the base branch
+node skills/mergechain-deps/mc-deps.mjs auto <new-pr-number>
+```
+
+Typical agent loop:
+1. Create feature branch off another feature branch.
+2. Make changes, commit, push.
+3. Create the PR with `gh pr create ...` (capture the number or URL).
+4. `node skills/mergechain-deps/mc-deps.mjs auto <pr>`
+5. Tell the user: "Declared dependency on #NNN (inferred from base)".
+
+The `auto` command is safe: if the PR targets default branch or no matching open PR is found, it reports and does nothing.
+
+### 3. Full multi-PR agent session example
+
+```
+User: Implement feature X as stacked PRs on top of my auth changes.
+
+Agent:
+- Checks out base branch for auth work, opens PR #140 (via gh).
+- Runs: node skills/mergechain-deps/mc-deps.mjs auto 140   # (may be no-op if on default)
+- Creates feature-x-1 branch off auth branch, implements part 1, opens PR #141.
+- Runs: node .../mc-deps.mjs auto 141
+  → Inferred: #141 is stacked on "feature/auth" (#140)
+- Creates feature-x-2 on top of feature-x-1, opens #142, runs auto.
+- Later: user merges #140 → agent can report progress or unblock views via extension.
+```
+
+Always surface the exact output from the tool to the user.
+
+## Integration with the Browser Extension
+
+- Marker is the single source of truth.
+- Skill sets it → users with the extension see the dependency block, blocked merge button, chains, and "depend on this" reverse list.
+- Humans using the extension UI to add/remove deps → `mc-deps show` and `auto` will see the updated state.
+- No backend, no drift risk. Perfect for mixed human + agent teams.
+
+Use the **extension** for visual review, autocomplete declaration, and enforcement at merge time. Use this **skill** for creation-time automation and agent flows.
+
+## Verification
+
+After any `add`/`rm`/`auto`:
+- The command prints the new state: `XXX now blocked by [list or nothing]`
+- `gh pr view NNN --json body` (or the UI) contains the exact `<!-- pr-merge-deps:... -->` comment (or it is absent when empty).
+- No duplicate entries.
+- Cross-repo refs are preserved correctly.
+
+Example clean marker removal leaves the rest of the PR body untouched.
+
+## Safety & Notes
+
+- This tool only writes **direct** dependencies. For A→B→C declare both edges.
+- Never invents a dependency `auto` didn't find.
+- Always report `gh` errors (auth, permissions, 404) verbatim.
+- Same guarantees and limitations as the extension (client-side block in browser; teammates without the extension can still merge).
+- The script and extension codec are kept in sync by design (`src/lib/deps-codec.ts`).
+
+Run with the script path relative to your project when the `skills/` folder has been copied into context, or adjust the path when vendoring the helper.
