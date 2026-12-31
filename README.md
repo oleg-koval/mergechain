@@ -127,7 +127,15 @@ If gh is not authenticated: tell the user "Run 'gh auth login' or re-authorize t
 Always show the exact command output.
 ```
 
-**2. Per-tool setup (one-time)**
+**2. Install the skill with the skills CLI**
+
+```bash
+npx skills add oleg-koval/mergechain --skill mergechain-deps
+```
+
+The CLI reports installs to skills.sh. See [Install telemetry](#install-telemetry) for what it sends and how to opt out.
+
+**3. Manual per-tool setup (one-time)**
 
 **Claude Code:**
 - Copy `skills/mergechain-deps/SKILL.md` (and the `mc-deps.mjs` script) into your project.
@@ -181,6 +189,24 @@ After an agent runs `auto`:
 Use **both** the extension (for humans) + this skill (for agents) — they share the same source of truth in the PR body.
 
 See the complete reference: [skills/mergechain-deps/SKILL.md](./skills/mergechain-deps/SKILL.md) (includes adapters for all major tools).
+
+### Install telemetry
+
+`npx skills add` runs the [skills CLI](https://github.com/vercel-labs/skills), which sends
+anonymous install telemetry to [skills.sh](https://skills.sh) to rank skills on its leaderboard. An install event contains the
+repository name, skill names and file paths, target agents, the agent running the CLI if detected,
+global or project scope, CLI version and whether it ran in CI.
+
+To opt out, set `DISABLE_TELEMETRY=1` when you install:
+
+```sh
+DISABLE_TELEMETRY=1 npx skills add oleg-koval/mergechain --skill mergechain-deps
+```
+
+`DO_NOT_TRACK=1` works too. Add `export DISABLE_TELEMETRY=1` to your shell profile to opt out of
+every install. Either variable also skips the CLI's security audit lookup.
+
+The browser extension and the manual setup do not use this CLI.
 
 ## Install
 
