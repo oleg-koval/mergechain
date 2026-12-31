@@ -1,6 +1,6 @@
 ---
 name: mergechain-deps
-description: Declare and manage MergeChain PR merge-dependencies from the terminal or AI agent. Use when marking a PR blocked by another, setting up stacked-PR dependencies, or during push/open-PR flows for branches based on non-default bases (auto-detect prerequisite). Writes the visible managed PR-body section and exact hidden marker used by the MergeChain browser extension so terminal/AI changes appear in the UI and vice-versa. Triggers: "mark #X blocked by #Y", "this PR depends on", "stacked PR", "mergechain deps", "declare merge dep", "use mc-deps", or after creating a follow-up PR.
+description: 'Declare and manage MergeChain PR merge-dependencies from the terminal or AI agent. Use when marking a PR blocked by another, setting up stacked-PR dependencies, or during push/open-PR flows for branches based on non-default bases (auto-detect prerequisite). Writes the visible managed PR-body section and exact hidden marker used by the MergeChain browser extension so terminal/AI changes appear in the UI and vice-versa. Triggers: "mark #X blocked by #Y", "this PR depends on", "stacked PR", "mergechain deps", "declare merge dep", "use mc-deps", or after creating a follow-up PR.'
 license: MIT
 allowed-tools: Bash, Node
 compatibility: Codex, Claude Code, Cursor, GitHub Copilot, Grok, Windsurf, Kiro, and other Agent Skills compatible tools. Requires `gh` CLI (authenticated) + Node 18+.
