@@ -1,6 +1,6 @@
 ---
 name: mergechain-deps
-description: Declare and manage MergeChain PR merge-dependencies from the terminal or AI agent. Use when marking a PR blocked by another, setting up stacked-PR dependencies, or during push/open-PR flows for branches based on non-default bases (auto-detect prerequisite). Writes the visible managed PR-body section and exact hidden marker used by the MergeChain browser extension so terminal/AI changes appear in the UI and vice-versa. Triggers: "mark #X blocked by #Y", "this PR depends on", "stacked PR", "mergechain deps", "declare merge dep", "use mc-deps", or after creating a follow-up PR.
+description: 'Declare and manage MergeChain PR merge-dependencies from the terminal or AI agent. Use when marking a PR blocked by another, setting up stacked-PR dependencies, or during push/open-PR flows for branches based on non-default bases (auto-detect prerequisite). Writes the visible managed PR-body section and exact hidden marker used by the MergeChain browser extension so terminal/AI changes appear in the UI and vice-versa. Triggers: "mark #X blocked by #Y", "this PR depends on", "stacked PR", "mergechain deps", "declare merge dep", "use mc-deps", or after creating a follow-up PR.'
 license: MIT
 allowed-tools: Bash, Node
 compatibility: Codex, Claude Code, Cursor, GitHub Copilot, Grok, Windsurf, Kiro, and other Agent Skills compatible tools. Requires `gh` CLI (authenticated) + Node 18+.
@@ -30,13 +30,18 @@ Blocked by:
 <!-- mergechain-deps:end -->
 ```
 
-**Primary script:** `skills/mergechain-deps/mc-deps.mjs` (zero npm dependencies).
+**Primary script:** `mc-deps.mjs` (zero npm dependencies).
+
+In the commands below, replace `<skill-dir>` with the folder that contains `mc-deps.mjs`:
+
+- Installed with `npx skills add`: the folder of this `SKILL.md`, for example `.claude/skills/mergechain-deps` or `.agents/skills/mergechain-deps`.
+- MergeChain checkout, or files copied by hand: usually `skills/mergechain-deps`.
 
 ## Quick start for agents
 
 1. After creating a PR that should be blocked by another:
    ```
-   node skills/mergechain-deps/mc-deps.mjs auto <pr-number>
+   node <skill-dir>/mc-deps.mjs auto <pr-number>
    ```
 
 2. If GitHub reports auth problems:
@@ -94,17 +99,17 @@ Refs accept: `123`, `#123`, `owner/repo#123`, or a full `https://github.com/.../
 
 ```bash
 # Show current deps
-node skills/mergechain-deps/mc-deps.mjs show 143
+node <skill-dir>/mc-deps.mjs show 143
 
 # Add (declare blocked-by). Validates the dep PR exists.
-node skills/mergechain-deps/mc-deps.mjs add 143 128
-node skills/mergechain-deps/mc-deps.mjs add 143 acme/db#128
+node <skill-dir>/mc-deps.mjs add 143 128
+node <skill-dir>/mc-deps.mjs add 143 acme/db#128
 
 # Remove one dep (removes the managed section entirely if last)
-node skills/mergechain-deps/mc-deps.mjs rm 143 128
+node <skill-dir>/mc-deps.mjs rm 143 128
 
 # Auto-detect for stacked PRs (run after PR exists)
-node skills/mergechain-deps/mc-deps.mjs auto 155
+node <skill-dir>/mc-deps.mjs auto 155
 ```
 
 `add` refuses self-deps, dedupes, and validates the target PR before writing. Removing the last dep strips the managed section cleanly.
@@ -115,7 +120,7 @@ node skills/mergechain-deps/mc-deps.mjs auto 155
 
 ```bash
 # Inside an agent turn or terminal
-node skills/mergechain-deps/mc-deps.mjs add 155 143
+node <skill-dir>/mc-deps.mjs add 155 143
 # Output example:
 # added oleg-koval/mergechain#143 — 155 now blocked by [oleg-koval/mergechain#143]
 ```
@@ -128,14 +133,14 @@ After approval and you (or the agent) push a branch and open a PR:
 
 ```bash
 # The script infers the prerequisite from the base branch
-node skills/mergechain-deps/mc-deps.mjs auto <new-pr-number>
+node <skill-dir>/mc-deps.mjs auto <new-pr-number>
 ```
 
 Typical agent loop:
 1. Create feature branch off another feature branch.
 2. Make changes, commit, push.
 3. Create the PR with `gh pr create ...` (capture the number or URL).
-4. `node skills/mergechain-deps/mc-deps.mjs auto <pr>`
+4. `node <skill-dir>/mc-deps.mjs auto <pr>`
 5. Tell the user: "Declared dependency on #NNN (inferred from base)".
 
 The `auto` command is safe for default cases: if the PR targets default branch or no matching open PR is found, it reports and does nothing. If multiple open PRs share the head branch (ambiguous), it now reports the ambiguity and does nothing (no-op); use explicit `add` instead.
@@ -147,9 +152,9 @@ User: Implement feature X as stacked PRs on top of my auth changes.
 
 Agent:
 - Checks out base branch for auth work, opens PR #140 (via gh).
-- Runs: node skills/mergechain-deps/mc-deps.mjs auto 140   # (may be no-op if on default)
+- Runs: node <skill-dir>/mc-deps.mjs auto 140   # (may be no-op if on default)
 - Creates feature-x-1 branch off auth branch, implements part 1, opens PR #141.
-- Runs: node .../mc-deps.mjs auto 141
+- Runs: node <skill-dir>/mc-deps.mjs auto 141
   → Inferred: #141 is stacked on "feature/auth" (#140)
 - Creates feature-x-2 on top of feature-x-1, opens #142, runs auto.
 - Later: user merges #140 → agent can report progress or unblock views via extension.
@@ -194,5 +199,3 @@ Note: managed-section removal uses strip + trim for cleanliness (not strict byte
 - Always report `gh` errors (auth, permissions, 404) verbatim.
 - Same guarantees and limitations as the extension (client-side block in browser; teammates without the extension can still merge).
 - The script and extension codec are kept in sync by design (`src/lib/deps-codec.ts`).
-
-Run with the script path relative to your project when the `skills/` folder has been copied into context, or adjust the path when vendoring the helper.
